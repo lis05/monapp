@@ -72,6 +72,9 @@ export class MonAppDatabase extends Dexie {
           .filter((c: { parentId?: string | null }) => c.parentId != null)
           .delete();
       });
+    this.on('versionchange', () => {
+      this.close();
+    });
   }
 }
 

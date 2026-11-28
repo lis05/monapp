@@ -9,7 +9,7 @@ import { ProductFormModal } from './components/products/ProductFormModal';
 import { BarcodeScannerModal } from './components/scanner/BarcodeScannerModal';
 import { ScannedProductSheet } from './components/scanner/ScannedProductSheet';
 import { db, DEFAULT_SETTINGS, getSettings } from './db/database';
-import { seedDatabaseIfNeeded } from './db/seed';
+import { resetSeedPromiseForTests, seedDatabaseIfNeeded } from './db/seed';
 import { useBasket } from './hooks/useBasket';
 import { useTheme } from './hooks/useTheme';
 import { HomePage } from './pages/HomePage';
@@ -28,6 +28,8 @@ export default function App() {
   useTheme();
 
   const [ready, setReady] = useState(false);
+  const [initError, setInitError] = useState<string | null>(null);
+  const [slowInit, setSlowInit] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannedBarcode, setScannedBarcode] = useState<string | null>(null);
@@ -53,8 +55,34 @@ export default function App() {
     clearBasket,
   } = useBasket();
 
+  const startInit = () => {
+    setInitError(null);
+    setSlowInit(false);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled) setSlowInit(true);
+    }, 3000);
+
+    void seedDatabaseIfNeeded()
+      .then(() => {
+        if (cancelled) return;
+        clearTimeout(timer);
+        setReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        clearTimeout(timer);
+        setInitError(err instanceof Error ? err.message : String(err));
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  };
+
   useEffect(() => {
-    void seedDatabaseIfNeeded().then(() => setReady(true));
+    return startInit();
   }, []);
 
   useEffect(() => {
@@ -82,8 +110,67 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm">
-        Loading MonApp...
+      <div className="min-h-dvh flex items-center justify-center bg-zinc-950 text-zinc-200 p-6">
+        <div className="max-w-sm w-full text-center space-y-4">
+          <p className="text-sm font-medium text-zinc-300">
+            {initError ? 'Failed to initialize database' : 'Loading MonApp...'}
+          </p>
+          {initError && (
+            <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 break-words">
+              {initError}
+            </p>
+          )}
+          {!initError && slowInit && (
+            <p className="text-xs text-zinc-400">
+              Database is taking longer than expected. If another MonApp tab is open, close it or
+              reload.
+            </p>
+          )}
+          {(initError || slowInit) && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {initError ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetSeedPromiseForTests();
+                    startInit();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
+                >
+                  Retry
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setReady(true)}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
+                >
+                  Continue Anyway
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-200 text-xs font-semibold"
+              >
+                Reload
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.confirm('Reset local MonApp database? All local data will be cleared.')) {
+                    return;
+                  }
+                  await db.delete();
+                  window.location.reload();
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-400 text-xs font-semibold"
+              >
+                Reset Local Database
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
