@@ -8,7 +8,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, DEFAULT_SETTINGS, generateId, getSettings, updateSetting } from '../db/database';
 import { seedDatabaseIfNeeded, seedDemoData } from '../db/seed';
 import { useTheme } from '../hooks/useTheme';
@@ -36,6 +36,11 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#10b981');
+  const [currencyInput, setCurrencyInput] = useState(settings.currency);
+
+  useEffect(() => {
+    setCurrencyInput(settings.currency);
+  }, [settings.currency]);
 
   const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -63,16 +68,21 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
   const moveShop = async (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= shops.length) return;
-    const a = shops[index];
-    const b = shops[target];
+    const reordered = [...shops];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
     await db.transaction('rw', db.shops, async () => {
-      await db.shops.update(a.id, { sortOrder: b.sortOrder });
-      await db.shops.update(b.id, { sortOrder: a.sortOrder });
+      for (let i = 0; i < reordered.length; i++) {
+        await db.shops.update(reordered[i].id, { sortOrder: i + 1 });
+      }
     });
   };
 
   const deleteShop = async (shop: Shop) => {
-    await db.shops.delete(shop.id);
+    await db.transaction('rw', db.shops, db.shopPrices, async () => {
+      await db.shopPrices.where('shopId').equals(shop.id).delete();
+      await db.shops.delete(shop.id);
+    });
     onNotify(`Removed ${shop.name}`);
   };
 
@@ -97,8 +107,9 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
       onNotify('Default "Other" category cannot be deleted');
       return;
     }
-    await db.transaction('rw', db.categories, db.products, db.expenses, async () => {
+    await db.transaction('rw', db.categories, db.products, db.expenses, db.budgets, async () => {
       await db.categories.delete(cat.id);
+      await db.budgets.where('categoryId').equals(cat.id).delete();
       await db.products.where('categoryId').equals(cat.id).modify({ categoryId: 'other' });
       await db.expenses.where('categoryId').equals(cat.id).modify({ categoryId: 'other' });
     });
@@ -190,8 +201,20 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Currency</span>
           <input
             type="text"
-            value={settings.currency}
-            onChange={(e) => void updateSetting('currency', e.target.value || 'zł')}
+            value={currencyInput}
+            onChange={(e) => {
+              const val = e.target.value;
+              setCurrencyInput(val);
+              if (val.trim()) {
+                void updateSetting('currency', val);
+              }
+            }}
+            onBlur={() => {
+              if (!currencyInput.trim()) {
+                setCurrencyInput('zł');
+                void updateSetting('currency', 'zł');
+              }
+            }}
             className="w-20 px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-center"
           />
         </div>

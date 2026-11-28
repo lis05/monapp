@@ -11,14 +11,18 @@ import {
   Store,
   WifiOff,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   db,
   recordSingleExpense,
   roundCurrency,
   upsertProductAndShopPrice,
 } from '../../db/database';
-import { getExternalLookupLinks, lookupBarcodeOnline } from '../../services/barcodeLookup';
+import {
+  getExternalLookupLinks,
+  lookupBarcodeOnline,
+  matchShopName,
+} from '../../services/barcodeLookup';
 import type { BarcodeLookupResult, BasketItem, UnitType } from '../../types';
 import { Modal } from '../layout/Modal';
 
@@ -44,8 +48,12 @@ export function ScannedProductSheet({
   const shops = useLiveQuery(() => db.shops.orderBy('sortOrder').toArray(), [], []);
   const categories = useLiveQuery(() => db.categories.orderBy('sortOrder').toArray(), [], []);
   const existingProduct = useLiveQuery(
-    () => (barcode ? db.products.where('barcode').equals(barcode).first() : undefined),
-    [barcode]
+    async () => {
+      if (!barcode) return null;
+      return (await db.products.where('barcode').equals(barcode).first()) ?? null;
+    },
+    [barcode],
+    undefined
   );
   const savedPrices = useLiveQuery(
     () =>
@@ -71,40 +79,73 @@ export function ScannedProductSheet({
   const [onlineInfo, setOnlineInfo] = useState<BarcodeLookupResult | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const lookupSeqRef = useRef(0);
+  const priceDirtyRef = useRef(false);
+  const existingProductRef = useRef(existingProduct);
+  existingProductRef.current = existingProduct;
+
   const savedPriceMap = useMemo(
     () => new Map(savedPrices.map((sp) => [sp.shopId, sp])),
     [savedPrices]
   );
 
-  // Sync from local DB when product loads
+  // Reactively match community prices against loaded shops
+  const matchedCommunityPrices = useMemo(() => {
+    if (!onlineInfo) return [];
+    return onlineInfo.communityPrices.map((p) => ({
+      ...p,
+      matchedShopId: matchShopName(p.locationName, shops) ?? p.matchedShopId,
+    }));
+  }, [onlineInfo, shops]);
+
+  const unmatchedCommunityPrices = useMemo(
+    () =>
+      matchedCommunityPrices.filter(
+        (p) => !p.matchedShopId || !activeShops.some((s) => s.id === p.matchedShopId)
+      ),
+    [matchedCommunityPrices, activeShops]
+  );
+
+  // Reset form when barcode changes, and sync from local DB when existingProduct resolves
   useEffect(() => {
     if (!barcode) return;
+    priceDirtyRef.current = false;
+    setQuantity(1);
+    setSelectedShopId(activeBasketShopId ?? activeShops[0]?.id ?? null);
     if (existingProduct) {
       setName(existingProduct.name);
       setBrand(existingProduct.brand);
       setImageUrl(existingProduct.imageUrl);
       setCategoryId(existingProduct.categoryId);
       setUnit(existingProduct.unit);
-    } else {
+    } else if (existingProduct === null) {
       setName('');
       setBrand(undefined);
       setImageUrl(undefined);
       setCategoryId('food');
       setUnit('pcs');
     }
-    setQuantity(1);
-    setSelectedShopId(activeBasketShopId ?? activeShops[0]?.id ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barcode, existingProduct?.id, activeBasketShopId]);
+
+  // Ensure a default shop is selected once activeShops finishes loading
+  useEffect(() => {
+    if (!barcode || selectedShopId) return;
+    const fallback = activeBasketShopId ?? activeShops[0]?.id ?? null;
+    if (fallback) setSelectedShopId(fallback);
+  }, [barcode, selectedShopId, activeBasketShopId, activeShops]);
 
   // Fetch online metadata & Open Prices
   const runOnlineLookup = async (forceFill = false) => {
     if (!barcode) return;
+    const seq = ++lookupSeqRef.current;
     setLoadingOnline(true);
     const result = await lookupBarcodeOnline(barcode, shops);
+    if (seq !== lookupSeqRef.current) return;
     setOnlineInfo(result);
     setLoadingOnline(false);
 
-    if (result.found && (!existingProduct || forceFill)) {
+    if (result.found && (!existingProductRef.current || forceFill)) {
       if (result.name) setName(result.name);
       if (result.brand) setBrand(result.brand);
       if (result.imageUrl) setImageUrl(result.imageUrl);
@@ -119,21 +160,21 @@ export function ScannedProductSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barcode]);
 
-  // Auto-fill price input when shop changes
+  // Auto-fill price input when shop changes (without clobbering manual user input)
   useEffect(() => {
-    if (!selectedShopId) return;
+    if (!selectedShopId || priceDirtyRef.current) return;
     const saved = savedPriceMap.get(selectedShopId);
     if (saved) {
       setPriceInput(saved.price.toFixed(2));
       return;
     }
-    const community = onlineInfo?.communityPrices.find((p) => p.matchedShopId === selectedShopId);
+    const community = matchedCommunityPrices.find((p) => p.matchedShopId === selectedShopId);
     if (community) {
       setPriceInput(community.price.toFixed(2));
     } else {
       setPriceInput('');
     }
-  }, [selectedShopId, savedPriceMap, onlineInfo]);
+  }, [selectedShopId, savedPriceMap, matchedCommunityPrices]);
 
   const parsedPrice = Number.parseFloat(priceInput.replace(',', '.'));
   const hasValidPrice = Number.isFinite(parsedPrice) && parsedPrice >= 0;
@@ -344,13 +385,16 @@ export function ScannedProductSheet({
         <div className="max-h-44 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800">
           {activeShops.map((shop) => {
             const saved = savedPriceMap.get(shop.id);
-            const comm = onlineInfo?.communityPrices.find((p) => p.matchedShopId === shop.id);
+            const comm = matchedCommunityPrices.find((p) => p.matchedShopId === shop.id);
             const isSelected = selectedShopId === shop.id;
             return (
               <button
                 key={shop.id}
                 type="button"
-                onClick={() => setSelectedShopId(shop.id)}
+                onClick={() => {
+                  priceDirtyRef.current = false;
+                  setSelectedShopId(shop.id);
+                }}
                 className={`w-full px-3 py-2.5 flex items-center justify-between text-left transition-colors ${
                   isSelected
                     ? 'bg-emerald-500/12 dark:bg-emerald-500/15'
@@ -382,6 +426,24 @@ export function ScannedProductSheet({
             );
           })}
         </div>
+        {unmatchedCommunityPrices.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] text-zinc-500">Community hints:</span>
+            {unmatchedCommunityPrices.map((cp) => (
+              <button
+                key={`${cp.locationName}-${cp.price}`}
+                type="button"
+                onClick={() => {
+                  priceDirtyRef.current = true;
+                  setPriceInput(cp.price.toFixed(2));
+                }}
+                className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium hover:bg-emerald-500/20"
+              >
+                {cp.locationName}: {cp.price.toFixed(2)} {cp.currency}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Price & Quantity */}
@@ -396,7 +458,10 @@ export function ScannedProductSheet({
             min="0"
             inputMode="decimal"
             value={priceInput}
-            onChange={(e) => setPriceInput(e.target.value)}
+            onChange={(e) => {
+              priceDirtyRef.current = true;
+              setPriceInput(e.target.value);
+            }}
             placeholder="0.00"
             className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-base font-semibold focus:outline-none focus:border-emerald-500"
           />
@@ -409,7 +474,11 @@ export function ScannedProductSheet({
           <div className="flex items-center rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
             <button
               type="button"
-              onClick={() => setQuantity((q) => Math.max(0.1, roundCurrency(q - (unit === 'pcs' ? 1 : 0.1))))}
+              onClick={() =>
+                setQuantity((q) =>
+                  Math.max(unit === 'pcs' ? 1 : 0.1, roundCurrency(q - (unit === 'pcs' ? 1 : 0.1)))
+                )
+              }
               className="p-2.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
             >
               <Minus className="w-3.5 h-3.5" />

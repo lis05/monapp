@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import { CategoryIcon } from '../components/common/CategoryIcon';
 import { db, deleteTripWithExpenses, formatLocalDate, roundCurrency } from '../db/database';
 import {
+  computeDynamicDailyBudget,
   computeKPIs,
   computeMonthlyBudgetStatuses,
   filterExpensesByRange,
@@ -89,6 +90,12 @@ export function HomePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [budgets, expenses, categories]);
 
+  const dailyBudget = useMemo(() => {
+    if (!overallBudget) return null;
+    return computeDynamicDailyBudget(overallBudget.budget.monthlyLimit, expenses, now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overallBudget, expenses, todayStr]);
+
   // Group recent activity by date, collapsing trip items under their tripId
   const groupedDays = useMemo(() => {
     const days = new Map<
@@ -146,6 +153,22 @@ export function HomePage({
           <p className="text-base sm:text-lg font-bold mt-1 tabular-nums">
             {summary.todayTotal.toFixed(2)} <span className="text-xs font-medium">{currency}</span>
           </p>
+          {dailyBudget && (
+            <p
+              title={`Today's allowance: ${dailyBudget.dailyAllowance.toFixed(2)} ${currency} (${dailyBudget.remainingDays}d left in month)`}
+              className={`text-[11px] font-medium mt-0.5 tabular-nums ${
+                dailyBudget.isMonthOverBudget && dailyBudget.remainingToday <= 0
+                  ? 'text-rose-500'
+                  : dailyBudget.remainingToday >= 0
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-amber-500'
+              }`}
+            >
+              {dailyBudget.remainingToday >= 0
+                ? `${dailyBudget.remainingToday.toFixed(2)} ${currency} left`
+                : `${Math.abs(dailyBudget.remainingToday).toFixed(2)} ${currency} over`}
+            </p>
+          )}
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">

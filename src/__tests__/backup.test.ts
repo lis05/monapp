@@ -65,4 +65,58 @@ describe('backup & export service', () => {
     expect(csv).toContain('Żabka');
     expect(csv).toContain('7.00');
   });
+
+  it('merges backup without ConstraintError on duplicate shopPrices or budgets', async () => {
+    await dbB.shopPrices.put({
+      id: 'existing_sp',
+      productId: 'prod_1',
+      shopId: 'shop_biedronka',
+      price: 4.5,
+      updatedAt: 1000,
+    });
+    await dbB.budgets.put({
+      id: 'existing_bud',
+      categoryId: '__overall__',
+      monthlyLimit: 1500,
+      active: true,
+    });
+
+    const payload = JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        shops: [],
+        categories: [],
+        products: [],
+        shopPrices: [
+          {
+            id: 'different_sp_id',
+            productId: 'prod_1',
+            shopId: 'shop_biedronka',
+            price: 5.25,
+            updatedAt: 2000,
+          },
+        ],
+        trips: [],
+        expenses: [],
+        budgets: [
+          {
+            id: 'different_bud_id',
+            categoryId: '__overall__',
+            monthlyLimit: 2000,
+            active: true,
+          },
+        ],
+        settings: [],
+      },
+    });
+
+    await importBackupJson(payload, 'merge', dbB);
+    const prices = await dbB.shopPrices.toArray();
+    const budgets = await dbB.budgets.toArray();
+    expect(prices).toHaveLength(1);
+    expect(prices[0].price).toBe(5.25);
+    expect(budgets).toHaveLength(1);
+    expect(budgets[0].monthlyLimit).toBe(2000);
+  });
 });

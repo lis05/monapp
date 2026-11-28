@@ -55,7 +55,15 @@ export function ProductDetailModal({
     setNewShopId(activeBasketShopId ?? activeShops[0]?.id ?? '');
     setNewPrice('');
     setQuickQty(1);
-  }, [product, activeBasketShopId, activeShops]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
+
+  useEffect(() => {
+    if (product && !newShopId) {
+      const fallback = activeBasketShopId ?? activeShops[0]?.id ?? '';
+      if (fallback) setNewShopId(fallback);
+    }
+  }, [product, newShopId, activeBasketShopId, activeShops]);
 
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.id, s])), [shops]);
 
@@ -134,7 +142,7 @@ export function ProductDetailModal({
       },
       shopId
     );
-    onNotify(`Added ${product.name} to basket`);
+    onNotify(`Added ${name.trim() || product.name} to basket`);
     onClose();
   };
 

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Minus, Plus, ScanBarcode, Search, ShoppingBag, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { db, formatLocalDate, roundCurrency, saveTripFromBasket } from '../../db/database';
 import type { BasketItem, BasketState, Product } from '../../types';
 import { Modal } from '../layout/Modal';
@@ -44,6 +44,12 @@ export function BasketDrawer({
   const [productQuery, setProductQuery] = useState('');
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDate(formatLocalDate());
+    }
+  }, [open]);
 
   const activeShops = useMemo(() => shops.filter((s) => s.active), [shops]);
 
@@ -245,7 +251,8 @@ export function BasketDrawer({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={item.unitPrice}
+                      value={item.unitPrice === 0 ? '' : item.unitPrice}
+                      placeholder="0.00"
                       onChange={(e) =>
                         onUpdateItem(item.id, {
                           unitPrice: Number.parseFloat(e.target.value) || 0,
@@ -259,11 +266,12 @@ export function BasketDrawer({
                   <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-1">
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        const step = item.unit === 'pcs' ? 1 : 0.1;
                         onUpdateItem(item.id, {
-                          quantity: Math.max(0.1, roundCurrency(item.quantity - 1)),
-                        })
-                      }
+                          quantity: Math.max(step, roundCurrency(item.quantity - step)),
+                        });
+                      }}
                       className="p-1 text-zinc-500"
                     >
                       <Minus className="w-3 h-3" />
@@ -273,9 +281,10 @@ export function BasketDrawer({
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        onUpdateItem(item.id, { quantity: roundCurrency(item.quantity + 1) })
-                      }
+                      onClick={() => {
+                        const step = item.unit === 'pcs' ? 1 : 0.1;
+                        onUpdateItem(item.id, { quantity: roundCurrency(item.quantity + step) });
+                      }}
                       className="p-1 text-zinc-500"
                     >
                       <Plus className="w-3 h-3" />

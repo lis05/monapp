@@ -37,6 +37,8 @@ export function BarcodeScannerModal({
   const controlsRef = useRef<IScannerControls | null>(null);
   const lastScanRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
   const rafRef = useRef<number | null>(null);
+  const latestPropsRef = useRef({ onDetected, soundEnabled, hapticsEnabled });
+  latestPropsRef.current = { onDetected, soundEnabled, hapticsEnabled };
 
   const [manualCode, setManualCode] = useState('');
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -52,12 +54,16 @@ export function BarcodeScannerModal({
       return;
     }
     lastScanRef.current = { code, time: now };
-    triggerScanFeedback(soundEnabled, hapticsEnabled);
-    onDetected(code);
+    const { soundEnabled: snd, hapticsEnabled: hap, onDetected: cb } = latestPropsRef.current;
+    triggerScanFeedback(snd, hap);
+    cb(code);
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setManualCode('');
+      return;
+    }
 
     let cancelled = false;
     setCameraError(null);
@@ -82,6 +88,9 @@ export function BarcodeScannerModal({
           track.stop();
         }
         streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
       }
     };
 

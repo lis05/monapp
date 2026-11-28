@@ -40,7 +40,14 @@ export function ProductFormModal({
       setInitialShopId(activeShops[0]?.id ?? '');
       setInitialPrice('');
     }
-  }, [open, activeShops]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (open && !initialShopId && activeShops.length > 0) {
+      setInitialShopId(activeShops[0].id);
+    }
+  }, [open, initialShopId, activeShops]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

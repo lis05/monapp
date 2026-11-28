@@ -57,6 +57,12 @@ describe('barcodeLookup', () => {
     expect(res.communityPrices).toHaveLength(1);
     expect(res.communityPrices[0].matchedShopId).toBe('shop_biedronka');
     expect(res.communityPrices[0].price).toBe(5.49);
+
+    const openPricesCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('prices.openfoodfacts.org')
+    );
+    expect(String(openPricesCall?.[0])).toContain('size=20');
+    expect(String(openPricesCall?.[0])).toContain('order_by=-date');
   });
 
   it('handles offline errors gracefully', async () => {

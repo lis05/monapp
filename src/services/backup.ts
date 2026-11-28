@@ -117,10 +117,34 @@ export async function importBackupJson(
       if (shops.length) await database.shops.bulkPut(shops);
       if (flatCategories.length) await database.categories.bulkPut(flatCategories);
       if (products.length) await database.products.bulkPut(products);
-      if (shopPrices.length) await database.shopPrices.bulkPut(shopPrices);
+      if (shopPrices.length) {
+        if (mode === 'merge') {
+          for (const sp of shopPrices) {
+            const existing = await database.shopPrices
+              .where('[productId+shopId]')
+              .equals([sp.productId, sp.shopId])
+              .first();
+            await database.shopPrices.put(existing ? { ...sp, id: existing.id } : sp);
+          }
+        } else {
+          await database.shopPrices.bulkPut(shopPrices);
+        }
+      }
       if (trips.length) await database.trips.bulkPut(trips);
       if (expenses.length) await database.expenses.bulkPut(expenses);
-      if (budgets.length) await database.budgets.bulkPut(budgets);
+      if (budgets.length) {
+        if (mode === 'merge') {
+          for (const b of budgets) {
+            const existing = await database.budgets
+              .where('categoryId')
+              .equals(b.categoryId)
+              .first();
+            await database.budgets.put(existing ? { ...b, id: existing.id } : b);
+          }
+        } else {
+          await database.budgets.bulkPut(budgets);
+        }
+      }
       if (Array.isArray(settings) && settings.length) {
         await database.settings.bulkPut(settings);
       }

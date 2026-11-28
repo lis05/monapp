@@ -9,9 +9,17 @@ export interface DateRange {
   label: string;
 }
 
+function isValidIsoDate(str?: string): str is string {
+  if (!str || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const [y, m, d] = str.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 function parseLocalDate(dateStr: string): Date {
+  if (!isValidIsoDate(dateStr)) return new Date();
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  return new Date(y, m - 1, d);
 }
 
 function addDays(date: Date, days: number): Date {
@@ -72,8 +80,8 @@ export function getPeriodRange(
   }
 
   if (period === 'custom') {
-    const s = customStart || formatLocalDate(new Date(y, m, 1));
-    const e = customEnd || formatLocalDate(new Date(y, m, d));
+    const s = isValidIsoDate(customStart) ? customStart : formatLocalDate(new Date(y, m, 1));
+    const e = isValidIsoDate(customEnd) ? customEnd : formatLocalDate(new Date(y, m, d));
     const [startDate, endDate] = s <= e ? [s, e] : [e, s];
     return {
       startDate,
@@ -163,10 +171,8 @@ export function computeKPIs(
     previousTotal = roundCurrency(previousExpenses.reduce((sum, e) => sum + e.totalAmount, 0));
     if (previousTotal > 0) {
       deltaPercent = Math.round(((totalSpent - previousTotal) / previousTotal) * 100);
-    } else if (totalSpent > 0) {
-      deltaPercent = 100;
     } else {
-      deltaPercent = 0;
+      deltaPercent = null;
     }
   }
 
@@ -399,4 +405,55 @@ export function computeMonthlyBudgetStatuses(
         percent,
       };
     });
+}
+
+export interface DynamicDailyBudget {
+  dailyAllowance: number;
+  remainingToday: number;
+  spentToday: number;
+  remainingDays: number;
+  isMonthOverBudget: boolean;
+}
+
+export function computeDynamicDailyBudget(
+  monthlyLimit: number,
+  allExpenses: Expense[],
+  referenceDate: Date = new Date()
+): DynamicDailyBudget {
+  const todayStr = formatLocalDate(referenceDate);
+  const monthRange = getPeriodRange('month', referenceDate);
+  const monthExpenses = filterExpensesByRange(allExpenses, monthRange);
+
+  const spentToday = roundCurrency(
+    monthExpenses
+      .filter((e) => e.date === todayStr)
+      .reduce((sum, e) => sum + e.totalAmount, 0)
+  );
+
+  const spentOtherDays = roundCurrency(
+    monthExpenses
+      .filter((e) => e.date !== todayStr)
+      .reduce((sum, e) => sum + e.totalAmount, 0)
+  );
+
+  const daysInMonth = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth() + 1,
+    0
+  ).getDate();
+  const remainingDays = Math.max(1, daysInMonth - referenceDate.getDate() + 1);
+
+  const remainingBeforeToday = roundCurrency(monthlyLimit - spentOtherDays);
+  const dailyAllowance =
+    remainingBeforeToday > 0 ? roundCurrency(remainingBeforeToday / remainingDays) : 0;
+  const remainingToday = roundCurrency(dailyAllowance - spentToday);
+  const isMonthOverBudget = roundCurrency(spentOtherDays + spentToday) > monthlyLimit;
+
+  return {
+    dailyAllowance,
+    remainingToday,
+    spentToday,
+    remainingDays,
+    isMonthOverBudget,
+  };
 }

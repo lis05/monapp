@@ -55,6 +55,7 @@ interface OpenPricesItem {
   location?: {
     name?: string;
     osm_name?: string;
+    osm_display_name?: string;
   };
   date?: string;
 }
@@ -81,7 +82,7 @@ async function fetchOpenPrices(barcode: string, shops: Shop[]): Promise<Communit
   try {
     const url = `https://prices.openfoodfacts.org/api/v1/prices?product_code=${encodeURIComponent(
       barcode
-    )}&currency=PLN&page_size=20`;
+    )}&currency=PLN&size=20&order_by=-date`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const data = (await res.json()) as { items?: OpenPricesItem[] };
@@ -94,6 +95,7 @@ async function fetchOpenPrices(barcode: string, shops: Shop[]): Promise<Communit
         item.location_name ||
         item.location?.osm_name ||
         item.location?.name ||
+        item.location?.osm_display_name ||
         'Community'
       ).trim();
       const matchedShopId = matchShopName(locName, shops);
