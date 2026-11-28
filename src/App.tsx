@@ -1,0 +1,212 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useState } from 'react';
+import { BasketDrawer } from './components/expenses/BasketDrawer';
+import { ExpenseEditModal } from './components/expenses/ExpenseEditModal';
+import { QuickExpenseModal } from './components/expenses/QuickExpenseModal';
+import { AppShell } from './components/layout/AppShell';
+import { ProductDetailModal } from './components/products/ProductDetailModal';
+import { ProductFormModal } from './components/products/ProductFormModal';
+import { BarcodeScannerModal } from './components/scanner/BarcodeScannerModal';
+import { ScannedProductSheet } from './components/scanner/ScannedProductSheet';
+import { db, DEFAULT_SETTINGS, getSettings } from './db/database';
+import { seedDatabaseIfNeeded } from './db/seed';
+import { useBasket } from './hooks/useBasket';
+import { useTheme } from './hooks/useTheme';
+import { HomePage } from './pages/HomePage';
+import { ProductsPage } from './pages/ProductsPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { StatsPage } from './pages/StatsPage';
+import type { Expense, Product, TabKey } from './types';
+
+function readTabFromHash(): TabKey {
+  const hash = window.location.hash.replace('#', '');
+  if (hash === 'products' || hash === 'stats' || hash === 'settings') return hash;
+  return 'home';
+}
+
+export default function App() {
+  useTheme();
+
+  const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabKey>(readTabFromHash);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannedBarcode, setScannedBarcode] = useState<string | null>(null);
+  const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
+  const [basketOpen, setBasketOpen] = useState(false);
+  const [newProductOpen, setNewProductOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const settings = useLiveQuery(() => getSettings(db), [], DEFAULT_SETTINGS);
+  const shops = useLiveQuery(() => db.shops.toArray(), [], []);
+
+  const {
+    basket,
+    totalAmount: basketTotal,
+    itemCount: basketCount,
+    setShopId: setBasketShopId,
+    setNote: setBasketNote,
+    addItem: addToBasket,
+    updateItem: updateBasketItem,
+    removeItem: removeBasketItem,
+    clearBasket,
+  } = useBasket();
+
+  useEffect(() => {
+    void seedDatabaseIfNeeded().then(() => setReady(true));
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => setActiveTab(readTabFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const handleTabChange = (tab: TabKey) => {
+    setActiveTab(tab);
+    window.location.hash = tab;
+  };
+
+  const notify = (msg: string) => {
+    setToast(msg);
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const basketShopName = shops.find((s) => s.id === basket.shopId)?.name;
+
+  if (!ready) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm">
+        Loading MonApp...
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        onOpenScanner={() => setScannerOpen(true)}
+        onOpenBasket={() => setBasketOpen(true)}
+        basketCount={basketCount}
+        basketTotal={basketTotal}
+        currency={settings.currency}
+      >
+        {activeTab === 'home' && (
+          <HomePage
+            currency={settings.currency}
+            basketCount={basketCount}
+            basketTotal={basketTotal}
+            basketShopName={basketShopName}
+            onOpenScanner={() => setScannerOpen(true)}
+            onOpenQuickExpense={() => setQuickExpenseOpen(true)}
+            onOpenBasket={() => setBasketOpen(true)}
+            onOpenNewProduct={() => setNewProductOpen(true)}
+            onSelectExpense={(e) => setSelectedExpense(e)}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'products' && (
+          <ProductsPage
+            currency={settings.currency}
+            onOpenNewProduct={() => setNewProductOpen(true)}
+            onSelectProduct={(p) => setSelectedProduct(p)}
+            onOpenScanner={() => setScannerOpen(true)}
+          />
+        )}
+
+        {activeTab === 'stats' && (
+          <StatsPage
+            currency={settings.currency}
+            onSelectExpense={(e) => setSelectedExpense(e)}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'settings' && <SettingsPage onNotify={notify} />}
+      </AppShell>
+
+      {/* Modals & Drawers */}
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={(code) => {
+          setScannerOpen(false);
+          setScannedBarcode(code);
+        }}
+        soundEnabled={settings.soundEnabled}
+        hapticsEnabled={settings.hapticsEnabled}
+      />
+
+      <ScannedProductSheet
+        barcode={scannedBarcode}
+        onClose={() => setScannedBarcode(null)}
+        currency={settings.currency}
+        activeBasketShopId={basket.shopId}
+        onAddToBasket={addToBasket}
+        onNotify={notify}
+      />
+
+      <QuickExpenseModal
+        open={quickExpenseOpen}
+        onClose={() => setQuickExpenseOpen(false)}
+        currency={settings.currency}
+        onNotify={notify}
+      />
+
+      <BasketDrawer
+        open={basketOpen}
+        onClose={() => setBasketOpen(false)}
+        basket={basket}
+        totalAmount={basketTotal}
+        currency={settings.currency}
+        onSetShopId={setBasketShopId}
+        onSetNote={setBasketNote}
+        onAddItem={addToBasket}
+        onUpdateItem={updateBasketItem}
+        onRemoveItem={removeBasketItem}
+        onClearBasket={clearBasket}
+        onOpenScanner={() => setScannerOpen(true)}
+        onNotify={notify}
+      />
+
+      <ProductFormModal
+        open={newProductOpen}
+        onClose={() => setNewProductOpen(false)}
+        currency={settings.currency}
+        onNotify={notify}
+      />
+
+      <ProductDetailModal
+        product={selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        currency={settings.currency}
+        activeBasketShopId={basket.shopId}
+        onAddToBasket={addToBasket}
+        onNotify={notify}
+      />
+
+      <ExpenseEditModal
+        expense={selectedExpense}
+        onClose={() => setSelectedExpense(null)}
+        currency={settings.currency}
+        onNotify={notify}
+      />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shadow-xl">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}
