@@ -118,4 +118,39 @@ describe('MonAppDatabase CRUD & Transactions', () => {
     expect(updatedTrip?.totalAmount).toBe(2.5);
     expect(updatedTrip?.itemCount).toBe(1);
   });
+
+  it('re-opens automatically after close({ disableAutoOpen: false }) for trips and budgets', async () => {
+    testDb.close({ disableAutoOpen: false });
+    expect(testDb.isOpen()).toBe(false);
+
+    const { trip } = await saveTripFromBasket(
+      'shop_biedronka',
+      [
+        {
+          id: 'bi_reopen',
+          productId: null,
+          barcode: null,
+          title: 'Bread',
+          categoryId: 'food',
+          unitPrice: 4.5,
+          quantity: 1,
+          unit: 'pcs',
+        },
+      ],
+      '2026-11-28',
+      undefined,
+      testDb
+    );
+    expect(trip.totalAmount).toBe(4.5);
+
+    testDb.close({ disableAutoOpen: false });
+    await testDb.budgets.put({
+      id: 'bud_reopen',
+      categoryId: '__overall__',
+      monthlyLimit: 1200,
+      active: true,
+    });
+    const bud = await testDb.budgets.get('bud_reopen');
+    expect(bud?.monthlyLimit).toBe(1200);
+  });
 });

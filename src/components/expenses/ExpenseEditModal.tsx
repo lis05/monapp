@@ -50,25 +50,35 @@ export function ExpenseEditModal({
       return;
     }
 
-    await updateExpenseAndSyncTrip({
-      ...expense,
-      title: title.trim() || expense.title,
-      unitPrice: price,
-      quantity: qty,
-      categoryId,
-      shopId: shopId || null,
-      date,
-      note: note.trim() || undefined,
-    });
-    onNotify('Expense updated');
-    onClose();
+    try {
+      await updateExpenseAndSyncTrip({
+        ...expense,
+        title: title.trim() || expense.title,
+        unitPrice: price,
+        quantity: qty,
+        categoryId,
+        shopId: shopId || null,
+        date,
+        note: note.trim() || undefined,
+      });
+      onNotify('Expense updated');
+      onClose();
+    } catch (err) {
+      console.error('Failed to update expense:', err);
+      onNotify(`Failed to update expense: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleDelete = async () => {
     if (!expense) return;
-    await deleteExpenseAndUpdateTrip(expense.id);
-    onNotify('Expense deleted');
-    onClose();
+    try {
+      await deleteExpenseAndUpdateTrip(expense.id);
+      onNotify('Expense deleted');
+      onClose();
+    } catch (err) {
+      console.error('Failed to delete expense:', err);
+      onNotify(`Failed to delete expense: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   return (

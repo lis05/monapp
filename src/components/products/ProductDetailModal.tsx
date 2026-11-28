@@ -69,14 +69,19 @@ export function ProductDetailModal({
 
   const handleSaveDetails = async () => {
     if (!product) return;
-    await upsertProductAndShopPrice({
-      ...product,
-      name: name.trim() || product.name,
-      categoryId,
-      unit,
-    });
-    onNotify('Product updated');
-    onClose();
+    try {
+      await upsertProductAndShopPrice({
+        ...product,
+        name: name.trim() || product.name,
+        categoryId,
+        unit,
+      });
+      onNotify('Product updated');
+      onClose();
+    } catch (err) {
+      console.error('Failed to update product:', err);
+      onNotify(`Failed to update product: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleSetShopPrice = async () => {
@@ -86,45 +91,65 @@ export function ProductDetailModal({
       onNotify('Enter a valid price');
       return;
     }
-    const existing = shopPrices.find((sp) => sp.shopId === newShopId);
-    await db.shopPrices.put({
-      id: existing?.id ?? generateId('sp'),
-      productId: product.id,
-      shopId: newShopId,
-      price: roundCurrency(parsed),
-      updatedAt: Date.now(),
-    });
-    setNewPrice('');
-    onNotify('Shop price saved');
+    try {
+      const existing = shopPrices.find((sp) => sp.shopId === newShopId);
+      await db.shopPrices.put({
+        id: existing?.id ?? generateId('sp'),
+        productId: product.id,
+        shopId: newShopId,
+        price: roundCurrency(parsed),
+        updatedAt: Date.now(),
+      });
+      setNewPrice('');
+      onNotify('Shop price saved');
+    } catch (err) {
+      console.error('Failed to save shop price:', err);
+      onNotify(`Failed to save shop price: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleDeleteShopPrice = async (id: string) => {
-    await db.shopPrices.delete(id);
+    try {
+      await db.shopPrices.delete(id);
+    } catch (err) {
+      console.error('Failed to delete shop price:', err);
+      onNotify(`Failed to delete shop price: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleDeleteProduct = async () => {
     if (!product) return;
-    await db.transaction('rw', db.products, db.shopPrices, async () => {
-      await db.shopPrices.where('productId').equals(product.id).delete();
-      await db.products.delete(product.id);
-    });
-    onNotify('Product deleted');
-    onClose();
+    try {
+      await db.transaction('rw', db.products, db.shopPrices, async () => {
+        await db.shopPrices.where('productId').equals(product.id).delete();
+        await db.products.delete(product.id);
+      });
+      onNotify('Product deleted');
+      onClose();
+    } catch (err) {
+      console.error('Failed to delete product:', err);
+      onNotify(`Failed to delete product: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleQuickLog = async (shopId: string, price: number) => {
     if (!product) return;
-    await recordSingleExpense({
-      productId: product.id,
-      shopId,
-      title: name.trim() || product.name,
-      categoryId,
-      unitPrice: price,
-      quantity: quickQty,
-      unit,
-    });
-    onNotify(`Logged ${roundCurrency(price * quickQty).toFixed(2)} ${currency}`);
-    onClose();
+    try {
+      await recordSingleExpense({
+        productId: product.id,
+        shopId,
+        title: name.trim() || product.name,
+        categoryId,
+        unitPrice: price,
+        quantity: quickQty,
+        unit,
+      });
+      onNotify(`Logged ${roundCurrency(price * quickQty).toFixed(2)} ${currency}`);
+      onClose();
+    } catch (err) {
+      console.error('Failed to log purchase:', err);
+      onNotify(`Failed to log purchase: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleQuickBasket = (shopId: string, price: number) => {

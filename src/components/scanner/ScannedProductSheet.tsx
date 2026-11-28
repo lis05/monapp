@@ -218,6 +218,9 @@ export function ScannedProductSheet({
       });
       onNotify(`Logged ${lineTotal.toFixed(2)} ${currency}`);
       onClose();
+    } catch (err) {
+      console.error('Failed to log purchase:', err);
+      onNotify(`Failed to log purchase: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }
@@ -246,6 +249,9 @@ export function ScannedProductSheet({
       );
       onNotify(`Added ${product.name} to basket`);
       onClose();
+    } catch (err) {
+      console.error('Failed to add to basket:', err);
+      onNotify(`Failed to add to basket: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }
@@ -257,6 +263,9 @@ export function ScannedProductSheet({
       await handleSaveProduct();
       onNotify('Saved to local product database');
       onClose();
+    } catch (err) {
+      console.error('Failed to save product:', err);
+      onNotify(`Failed to save product: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }

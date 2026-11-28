@@ -59,19 +59,24 @@ export function ProductFormModal({
     const parsedPrice = Number.parseFloat(initialPrice.replace(',', '.'));
     const hasPrice = Number.isFinite(parsedPrice) && parsedPrice >= 0;
 
-    await upsertProductAndShopPrice(
-      {
-        barcode: barcode.trim() || null,
-        name: name.trim(),
-        categoryId,
-        unit,
-        isCustom: !barcode.trim(),
-      },
-      initialShopId || null,
-      hasPrice ? parsedPrice : null
-    );
-    onNotify('Product saved to database');
-    onClose();
+    try {
+      await upsertProductAndShopPrice(
+        {
+          barcode: barcode.trim() || null,
+          name: name.trim(),
+          categoryId,
+          unit,
+          isCustom: !barcode.trim(),
+        },
+        initialShopId || null,
+        hasPrice ? parsedPrice : null
+      );
+      onNotify('Product saved to database');
+      onClose();
+    } catch (err) {
+      console.error('Failed to create product:', err);
+      onNotify(`Failed to create product: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   return (

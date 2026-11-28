@@ -67,6 +67,9 @@ export function QuickExpenseModal({
       });
       onNotify(`Logged ${parsedAmount.toFixed(2)} ${currency}`);
       onClose();
+    } catch (err) {
+      console.error('Failed to save expense:', err);
+      onNotify(`Failed to save expense: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }

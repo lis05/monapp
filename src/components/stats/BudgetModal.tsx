@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { db, generateId, roundCurrency } from '../../db/database';
+import { db, ensureDbOpen, generateId, roundCurrency } from '../../db/database';
 import type { Budget } from '../../types';
 import { Modal } from '../layout/Modal';
 
@@ -44,22 +44,34 @@ export function BudgetModal({
       return;
     }
 
-    const existing = await db.budgets.where('categoryId').equals(categoryId).first();
-    await db.budgets.put({
-      id: existing?.id ?? editingBudget?.id ?? generateId('bud'),
-      categoryId,
-      monthlyLimit: roundCurrency(parsed),
-      active: true,
-    });
-    onNotify('Monthly budget saved');
-    onClose();
+    try {
+      await ensureDbOpen();
+      const existing = await db.budgets.where('categoryId').equals(categoryId).first();
+      await db.budgets.put({
+        id: existing?.id ?? editingBudget?.id ?? generateId('bud'),
+        categoryId,
+        monthlyLimit: roundCurrency(parsed),
+        active: true,
+      });
+      onNotify('Monthly budget saved');
+      onClose();
+    } catch (err) {
+      console.error('Failed to save budget:', err);
+      onNotify(`Failed to save budget: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleDelete = async () => {
     if (!editingBudget) return;
-    await db.budgets.delete(editingBudget.id);
-    onNotify('Budget removed');
-    onClose();
+    try {
+      await ensureDbOpen();
+      await db.budgets.delete(editingBudget.id);
+      onNotify('Budget removed');
+      onClose();
+    } catch (err) {
+      console.error('Failed to delete budget:', err);
+      onNotify(`Failed to delete budget: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   return (
@@ -94,8 +106,9 @@ export function BudgetModal({
           </label>
           <input
             type="number"
-            step="1"
-            min="1"
+            step="0.01"
+            min="0.01"
+            inputMode="decimal"
             value={limit}
             onChange={(e) => setLimit(e.target.value)}
             placeholder="e.g. 1500"

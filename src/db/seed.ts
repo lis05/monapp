@@ -1,5 +1,5 @@
 import type { Category, Expense, Product, Shop, ShopPrice } from '../types';
-import { db, formatLocalDate, generateId, MonAppDatabase, roundCurrency } from './database';
+import { db, ensureDbOpen, formatLocalDate, generateId, MonAppDatabase, roundCurrency } from './database';
 
 export const SEED_SHOPS: Shop[] = [
   { id: 'shop_biedronka', name: 'Biedronka', color: '#ef4444', active: true, sortOrder: 1 },
@@ -31,16 +31,19 @@ let seedPromise: Promise<void> | null = null;
 export function seedDatabaseIfNeeded(database: MonAppDatabase = db): Promise<void> {
   if (database === db && seedPromise) return seedPromise;
 
-  const run = database.transaction('rw', database.shops, database.categories, async () => {
-    const shopCount = await database.shops.count();
-    if (shopCount === 0) {
-      await database.shops.bulkPut(SEED_SHOPS);
-    }
-    const catCount = await database.categories.count();
-    if (catCount === 0) {
-      await database.categories.bulkPut(SEED_CATEGORIES);
-    }
-  });
+  const run = (async () => {
+    await ensureDbOpen(database);
+    await database.transaction('rw', database.shops, database.categories, async () => {
+      const shopCount = await database.shops.count();
+      if (shopCount === 0) {
+        await database.shops.bulkPut(SEED_SHOPS);
+      }
+      const catCount = await database.categories.count();
+      if (catCount === 0) {
+        await database.categories.bulkPut(SEED_CATEGORIES);
+      }
+    });
+  })();
 
   if (database === db) {
     seedPromise = run.catch((err) => {

@@ -8,7 +8,7 @@ import { ProductDetailModal } from './components/products/ProductDetailModal';
 import { ProductFormModal } from './components/products/ProductFormModal';
 import { BarcodeScannerModal } from './components/scanner/BarcodeScannerModal';
 import { ScannedProductSheet } from './components/scanner/ScannedProductSheet';
-import { db, DEFAULT_SETTINGS, getSettings } from './db/database';
+import { db, DEFAULT_SETTINGS, getSettings, hardResetDatabase } from './db/database';
 import { resetSeedPromiseForTests, seedDatabaseIfNeeded } from './db/seed';
 import { useBasket } from './hooks/useBasket';
 import { useTheme } from './hooks/useTheme';
@@ -122,8 +122,8 @@ export default function App() {
           )}
           {!initError && slowInit && (
             <p className="text-xs text-zinc-400">
-              Database is taking longer than expected. If another MonApp tab is open, close it or
-              reload.
+              Database is taking longer than expected ({db.isOpen() ? 'open' : 'closed'}). If
+              another MonApp tab is open, close it or reload.
             </p>
           )}
           {(initError || slowInit) && (
@@ -142,7 +142,12 @@ export default function App() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setReady(true)}
+                  onClick={() => {
+                    setReady(true);
+                    if (!db.isOpen()) {
+                      notify('Database is not open — try Reload or Reset');
+                    }
+                  }}
                   className="px-4 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold"
                 >
                   Continue Anyway
@@ -161,7 +166,7 @@ export default function App() {
                   if (!window.confirm('Reset local MonApp database? All local data will be cleared.')) {
                     return;
                   }
-                  await db.delete();
+                  await hardResetDatabase();
                   window.location.reload();
                 }}
                 className="px-4 py-2 rounded-xl bg-rose-500/15 text-rose-400 text-xs font-semibold"

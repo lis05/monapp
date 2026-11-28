@@ -9,7 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { db, DEFAULT_SETTINGS, generateId, getSettings, updateSetting } from '../db/database';
+import { db, DEFAULT_SETTINGS, generateId, getSettings, hardResetDatabase, updateSetting } from '../db/database';
 import { seedDatabaseIfNeeded, seedDemoData } from '../db/seed';
 import { useTheme } from '../hooks/useTheme';
 import {
@@ -376,14 +376,25 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
 
       {/* Data & Backup */}
       <section className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold">Backup & Data</h2>
-          <p className="text-[11px] text-zinc-500">
-            Last backup:{' '}
-            {settings.lastBackupAt
-              ? new Date(settings.lastBackupAt).toLocaleString()
-              : 'Never backed up'}
-          </p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">Backup & Data</h2>
+            <p className="text-[11px] text-zinc-500">
+              Last backup:{' '}
+              {settings.lastBackupAt
+                ? new Date(settings.lastBackupAt).toLocaleString()
+                : 'Never backed up'}
+            </p>
+          </div>
+          <span
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+              db.isOpen()
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'bg-rose-500/15 text-rose-500'
+            }`}
+          >
+            {db.isOpen() ? `DB Connected (v${db.verno})` : 'DB Disconnected'}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -453,7 +464,7 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
           </div>
         )}
 
-        <div className="flex gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
           <button
             type="button"
             onClick={async () => {
@@ -471,6 +482,19 @@ export function SettingsPage({ onNotify }: SettingsPageProps) {
             className="py-2.5 px-3 rounded-xl text-rose-500 hover:bg-rose-500/10 text-xs font-semibold"
           >
             Clear All Data
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.confirm('Reset and recreate the local database? All local data will be deleted.')) {
+                return;
+              }
+              await hardResetDatabase();
+              window.location.reload();
+            }}
+            className="py-2.5 px-3 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold"
+          >
+            Reset DB
           </button>
         </div>
       </section>

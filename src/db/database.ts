@@ -73,12 +73,24 @@ export class MonAppDatabase extends Dexie {
           .delete();
       });
     this.on('versionchange', () => {
-      this.close();
+      this.close({ disableAutoOpen: false });
     });
   }
 }
 
 export const db = new MonAppDatabase();
+
+export async function ensureDbOpen(database: MonAppDatabase = db): Promise<void> {
+  if (!database.isOpen()) {
+    await database.open();
+  }
+}
+
+export async function hardResetDatabase(database: MonAppDatabase = db): Promise<void> {
+  const name = database.name;
+  database.close({ disableAutoOpen: false });
+  await Dexie.delete(name);
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -131,6 +143,7 @@ export async function upsertProductAndShopPrice(
   price?: number | null,
   database: MonAppDatabase = db
 ): Promise<Product> {
+  await ensureDbOpen(database);
   const now = Date.now();
   return database.transaction('rw', database.products, database.shopPrices, async () => {
     let existing: Product | undefined;
@@ -202,6 +215,7 @@ export async function recordSingleExpense(
   input: RecordSingleExpenseInput,
   database: MonAppDatabase = db
 ): Promise<Expense> {
+  await ensureDbOpen(database);
   const now = Date.now();
   const unitPrice = roundCurrency(input.unitPrice);
   const quantity = input.quantity > 0 ? input.quantity : 1;
@@ -237,7 +251,9 @@ export async function saveTripFromBasket(
   if (items.length === 0) {
     throw new Error('Cannot save an empty basket.');
   }
+  await ensureDbOpen(database);
 
+  const safeDate = date || formatLocalDate();
   const now = Date.now();
   const tripId = generateId('trip');
 
@@ -261,7 +277,7 @@ export async function saveTripFromBasket(
           quantity: qty,
           unit: item.unit,
           totalAmount: roundCurrency(unitPrice * qty),
-          date,
+          date: safeDate,
           timestamp: now + idx,
         };
       });
@@ -270,7 +286,7 @@ export async function saveTripFromBasket(
       const trip: Trip = {
         id: tripId,
         shopId,
-        date,
+        date: safeDate,
         timestamp: now,
         totalAmount,
         itemCount: expenses.length,

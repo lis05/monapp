@@ -115,6 +115,9 @@ export function BasketDrawer({
       onNotify(`Saved trip (${totalAmount.toFixed(2)} ${currency})`);
       onClearBasket();
       onClose();
+    } catch (err) {
+      console.error('Failed to save trip:', err);
+      onNotify(`Failed to save trip: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSaving(false);
     }
